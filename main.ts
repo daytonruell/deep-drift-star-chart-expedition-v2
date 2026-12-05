@@ -1,16 +1,20 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Deep Drift — Star Chart Expedition, entry for make.fun's best-space-exploration-game bounty.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// The game itself lives in game/ next to this file: plain static files (game/index.html plus its
+// ES modules under game/src/) that a desktop browser loads fully offline — no build step, no
+// network requests. You pilot a survey ship across five star sectors, hold E near a planet to
+// scan it, scoop up data cores for credits and fuel, dodge drifting asteroids that chew through
+// the hull, and pick one refit upgrade after each cleared sector, with a HUD, minimap and a
+// discovery log keeping score until the win/lose screen.
+//
+// This entrypoint hands the game in: it copies game/ and screenshots/ to the output directory
+// (/output in the grader's container, MAKEFUN_OUTPUT_DIR elsewhere), sanity-checks that the
+// files the game needs are actually there, and writes dossier.json — the summary the judge
+// reads — through the vendored make.fun library in vendor/makefun-game.ts.
+//
+// Run it the same way the grader does:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Or play it locally: `node serve.ts`, then open http://localhost:8080.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -26,6 +30,40 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// Pre-flight, before the dossier is built: the game is useless without its page and its entry
+// module, so fail loudly here — with the missing path named — instead of handing in a dossier
+// for a game that cannot start. Then print a one-line build summary (file counts and total
+// bytes for game/ and screenshots/) so a local run shows at a glance what was handed in.
+const requiredGameFiles = ['index.html', 'src/main.js'];
+for (const rel of requiredGameFiles) {
+  if (!existsSync(join(out, 'game', rel))) {
+    console.error(`main.ts: game/${rel} is missing — the game cannot start without it`);
+    process.exit(1);
+  }
+}
+const countTree = (dir: string): { files: number; bytes: number } => {
+  let files = 0;
+  let bytes = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      const sub = countTree(p);
+      files += sub.files;
+      bytes += sub.bytes;
+    } else if (e.isFile()) {
+      files++;
+      bytes += lstatSync(p).size;
+    }
+  }
+  return { files, bytes };
+};
+const gameStats = countTree(join(out, 'game'));
+const shotStats = countTree(join(out, 'screenshots'));
+console.log(
+  `Deep Drift build: game/ ${gameStats.files} files, ${gameStats.bytes} bytes; ` +
+    `screenshots/ ${shotStats.files} files, ${shotStats.bytes} bytes -> ${out}`,
+);
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
